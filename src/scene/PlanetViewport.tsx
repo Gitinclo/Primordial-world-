@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SphericalCharacterController } from '../planet/characterController';
+import { SphericalCharacterController, type MotionProfile } from '../planet/characterController';
 import { Biome, findScenicContinentalSpawn, sampleEarthPlanet } from '../planet/earthTerrain';
 import { PlanetLodStreamer, type PlanetChunkMeshData } from '../planet/planetChunkBuilder';
 import {
@@ -70,8 +70,11 @@ export interface PlanetViewportHandle {
   setSelectedBlock: (block: BlockId) => void;
   setSunAngleDeg: (deg: number) => void;
   setCloudsVisible: (visible: boolean) => void;
+  setMotionProfile: (profile: Partial<MotionProfile>) => void;
+  setReachMeters: (reach: number) => void;
+  setGhostAccentHex: (hex: string) => void;
   placeOrDigAhead: (dig?: boolean) => void;
-  buildKeepAhead: () => void;
+  buildKeepAhead: (customName?: string) => void;
 }
 
 interface PlanetViewportProps {
@@ -329,8 +332,11 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
       setSelectedBlock: (b) => apiRef.current?.setSelectedBlock(b),
       setSunAngleDeg: (deg) => apiRef.current?.setSunAngleDeg(deg),
       setCloudsVisible: (v) => apiRef.current?.setCloudsVisible(v),
+      setMotionProfile: (p) => apiRef.current?.setMotionProfile(p),
+      setReachMeters: (r) => apiRef.current?.setReachMeters(r),
+      setGhostAccentHex: (hex) => apiRef.current?.setGhostAccentHex(hex),
       placeOrDigAhead: (dig) => apiRef.current?.placeOrDigAhead(dig),
-      buildKeepAhead: () => apiRef.current?.buildKeepAhead(),
+      buildKeepAhead: (name) => apiRef.current?.buildKeepAhead(name),
     }));
 
     useEffect(() => {
@@ -585,6 +591,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
 
       let walkPitchRad = 0.04; // Slightly upward to frame the tall towers of Ironhold Citadel!
       let selectedBlock: BlockId = BlockId.CastleStone;
+      let editReachMeters = 4.4;
       // Align sun ~28 degrees off the starter continent's longitude so both orbit & castle front are sunlit
       let sunAngleRad = (starterLatLon.lonDeg * Math.PI) / 180 - 0.35;
       let cloudsVisible = true;
@@ -611,6 +618,10 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
           code === 'KeyA' ||
           code === 'KeyS' ||
           code === 'KeyD' ||
+          code === 'KeyE' ||
+          code === 'KeyQ' ||
+          code === 'Space' ||
+          code === 'ControlLeft' ||
           code === 'ArrowUp' ||
           code === 'ArrowDown' ||
           code === 'ArrowLeft' ||
@@ -687,7 +698,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
       const getTargetEditPoint = (): Vec3d => {
         const eye = add3(player.pos64, scale3(player.up, 1.72));
         const look = getWalkLookDir();
-        return add3(eye, scale3(look, 4.4));
+        return add3(eye, scale3(look, editReachMeters));
       };
 
       const placeOrDigAhead = (dig = false) => {
@@ -706,7 +717,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
         }
       };
 
-      const buildKeepAhead = () => {
+      const buildKeepAhead = (customName?: string) => {
         const anchorDir =
           mode === 'walk'
             ? normalize3(add3(player.pos64, scale3(player.forward, 16)))
@@ -718,7 +729,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
         const elev = Math.max(4, sampleEarthPlanet(anchorDir, cfg, true).elevationMeters);
         const keepPos = scale3(anchorDir, R + elev);
         const keepIndex = voxelWorld.getCastles().length + 1;
-        const keepName = `Bastion Keep #${keepIndex}`;
+        const keepName = customName || `Bastion Keep #${keepIndex}`;
         voxelWorld.stampCastleKeep(keepPos, keepName);
         syncDirtyVoxelChunks();
         soundFx.playCastleBuilt();
@@ -818,6 +829,15 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
         setCloudsVisible: (v) => {
           cloudsVisible = v;
         },
+        setMotionProfile: (p) => {
+          player.setMotionProfile(p);
+        },
+        setReachMeters: (r) => {
+          editReachMeters = clamp(r, 3.0, 20.0);
+        },
+        setGhostAccentHex: (hex) => {
+          (ghostBox.material as THREE.LineBasicMaterial).color.set(hex);
+        },
         placeOrDigAhead,
         buildKeepAhead,
       };
@@ -914,6 +934,9 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
               (keysDown.has('KeyD') || keysDown.has('ArrowRight') ? 1 : 0) -
               (keysDown.has('KeyA') || keysDown.has('ArrowLeft') ? 1 : 0);
             const sprint = keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
+            const ascendAxis =
+              (keysDown.has('Space') || keysDown.has('KeyE') ? 1 : 0) -
+              (keysDown.has('KeyQ') || keysDown.has('ControlLeft') ? 1 : 0);
 
             player.step(
               dt,
@@ -923,6 +946,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
                 yawDeltaRad: pendingYawDelta,
                 jumpPressed: jumpQueued,
                 sprint,
+                ascendAxis,
               },
               voxelWorld,
             );

@@ -4,22 +4,29 @@ import {
   Cloud,
   Code2,
   Compass,
+  Crown,
   Footprints,
   Globe,
   Hammer,
   Map as MapIcon,
   Pause,
   Pickaxe,
+  Sparkles,
   Sun,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react';
+import type { SpeciesEntry } from '../data/speciesCatalog';
 import { formatAltitude, formatLatLon } from '../planet/planetMath';
 import { BlockId } from '../planet/voxelWorld';
 import type { AltitudePreset, CameraMode, PlanetTelemetry } from '../scene/PlanetViewport';
 
 interface PlanetHudProps {
   telemetry: PlanetTelemetry;
+  activeSpecies: SpeciesEntry;
+  isOwner: boolean;
+  flightEnabled: boolean;
   selectedBlock: BlockId;
   sunAngleDeg: number;
   cloudsVisible: boolean;
@@ -32,8 +39,11 @@ interface PlanetHudProps {
   onSelectBlock: (block: BlockId) => void;
   onPlaceOrDig: (dig: boolean) => void;
   onBuildKeep: () => void;
+  onToggleFlight: () => void;
   onSunAngleChange: (deg: number) => void;
   onToggleClouds: () => void;
+  onOpenSpeciesCodex: () => void;
+  onOpenOwnerConsole: () => void;
   onOpenWorldMap: () => void;
   onOpenEngineCode: () => void;
   onToggleMute: () => void;
@@ -50,6 +60,9 @@ const BLOCK_OPTIONS: ReadonlyArray<{ id: BlockId; keyNum: string; label: string;
 
 export function PlanetHud({
   telemetry,
+  activeSpecies,
+  isOwner,
+  flightEnabled,
   selectedBlock,
   sunAngleDeg,
   cloudsVisible,
@@ -62,8 +75,11 @@ export function PlanetHud({
   onSelectBlock,
   onPlaceOrDig,
   onBuildKeep,
+  onToggleFlight,
   onSunAngleChange,
   onToggleClouds,
+  onOpenSpeciesCodex,
+  onOpenOwnerConsole,
   onOpenWorldMap,
   onOpenEngineCode,
   onToggleMute,
@@ -71,7 +87,7 @@ export function PlanetHud({
 }: PlanetHudProps) {
   return (
     <div className="fixed inset-0 z-10 pointer-events-none select-none">
-      {/* Top-Left Minimal Unboxed Coordinate & Biome Readout */}
+      {/* Top-Left Minimal Unboxed Coordinate, Species & Biome Readout */}
       <div className="fixed top-4 left-5 flex flex-col gap-1 hud-text-shadow" data-testid="telemetry-readout">
         <div className="flex items-baseline gap-3">
           <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-slate-50 tracking-tight">
@@ -80,6 +96,12 @@ export function PlanetHud({
           <span className="text-xs font-medium text-amber-300/95 tracking-wide">
             {telemetry.biome}
           </span>
+          {telemetry.mode === 'walk' && flightEnabled && (
+            <span className="text-xs font-medium text-sky-300 inline-flex items-center gap-1">
+              <Wind className="w-3 h-3" />
+              Flight
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-300 font-mono-tabular">
           <span>{formatLatLon(telemetry.latDeg, telemetry.lonDeg)}</span>
@@ -92,10 +114,53 @@ export function PlanetHud({
             {telemetry.castleCount} {telemetry.castleCount === 1 ? 'Keep' : 'Keeps'} ({telemetry.vrvdBytes} B)
           </span>
         </div>
+        <div className="flex items-center gap-2 text-[11px] text-slate-300/90 font-mono-tabular">
+          <span style={{ color: activeSpecies.accentHex }}>
+            #{activeSpecies.rank} {activeSpecies.name} (T{activeSpecies.tier})
+          </span>
+          {isOwner && (
+            <>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span className="text-amber-300">Owner</span>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Top-Right Compact Utility Icon Cluster */}
       <div className="fixed top-4 right-5 flex items-center gap-2 pointer-events-auto">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Open Top 100 Species Codex (R)"
+          title="Species Codex 100 [R]"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onOpenSpeciesCodex();
+          }}
+          className="h-10 px-3 rounded-lg hud-surface hover:bg-slate-800/95 text-slate-100 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Sparkles className="w-4 h-4 text-amber-400" />
+          <span className="hidden md:inline">Species (100)</span>
+        </button>
+
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Open Realm Owner Console (O)"
+          title="Owner Console [O]"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onOpenOwnerConsole();
+          }}
+          className={`h-10 px-3 rounded-lg hud-surface hover:bg-slate-800/95 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            isOwner ? 'text-amber-300 border-amber-400/35' : 'text-slate-200'
+          }`}
+        >
+          <Crown className="w-4 h-4 text-amber-400" />
+          <span className="hidden md:inline">Owner</span>
+        </button>
+
         <button
           type="button"
           tabIndex={-1}
@@ -123,7 +188,7 @@ export function PlanetHud({
           className="h-10 px-3 rounded-lg hud-surface hover:bg-slate-800/95 text-slate-100 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Code2 className="w-4 h-4 text-sky-400" />
-          <span className="hidden sm:inline">C++ / VRVD</span>
+          <span className="hidden lg:inline">C++ / VRVD</span>
         </button>
 
         <button
@@ -306,6 +371,27 @@ export function PlanetHud({
                 <Hammer className="w-3.5 h-3.5 text-amber-400" />
                 <span>{selectedBlock === BlockId.Air ? 'Dig' : 'Place'}</span>
               </button>
+
+              {(activeSpecies.canFly || isOwner) && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Toggle Cosmic Flight (F)"
+                  title="Toggle Flight [F]"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onToggleFlight();
+                  }}
+                  className={`px-2 py-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                    flightEnabled
+                      ? 'bg-sky-500/20 text-sky-300 border-sky-400/50'
+                      : 'bg-slate-900/70 text-slate-300 border-slate-700/70 hover:text-white'
+                  }`}
+                >
+                  <Wind className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Fly</span>
+                </button>
+              )}
 
               <button
                 type="button"

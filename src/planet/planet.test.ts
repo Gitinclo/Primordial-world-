@@ -150,3 +150,60 @@ test('Planet chunk skirt builder and parent-fallback LOD streamer cover all 6 fa
   const visible = streamer.update(camOrbit, 4);
   assert.ok(visible.length >= 6, 'Visible quadtree chunks must cover the entire sphere');
 });
+
+test('Top 100 Species catalog contains all 100 entries (20 per tier) and enforces creatergame31@gmail.com Owner RBAC', async () => {
+  const {
+    OWNER_EMAIL,
+    TOP_100_SPECIES,
+    canAccessSpecies,
+    filterSpeciesCatalog,
+    getSpeciesByRank,
+    isRealmOwner,
+  } = await import('../data/speciesCatalog');
+
+  assert.equal(OWNER_EMAIL, 'creatergame31@gmail.com');
+  assert.equal(TOP_100_SPECIES.length, 100);
+
+  for (let tier = 1; tier <= 5; tier++) {
+    const count = TOP_100_SPECIES.filter((s) => s.tier === tier).length;
+    assert.equal(count, 20, `Tier ${tier} must have exactly 20 species`);
+  }
+
+  assert.equal(getSpeciesByRank(1).name, 'Outer Gods');
+  assert.equal(getSpeciesByRank(21).name, 'Xeelee');
+  assert.equal(getSpeciesByRank(41).name, 'Gods / Deities');
+  assert.equal(getSpeciesByRank(61).name, 'Saiyans');
+  assert.equal(getSpeciesByRank(81).name, 'Humans');
+  assert.equal(getSpeciesByRank(100).name, 'Dwarves');
+
+  assert.equal(isRealmOwner('creatergame31@gmail.com'), true);
+  assert.equal(isRealmOwner('  CREATERGAME31@GMAIL.COM '), true);
+  assert.equal(isRealmOwner('guest@example.com'), false);
+
+  const tier1 = getSpeciesByRank(1);
+  const tier5 = getSpeciesByRank(81);
+  assert.equal(canAccessSpecies(tier1, 'creatergame31@gmail.com', false), true);
+  assert.equal(canAccessSpecies(tier1, 'guest@example.com', false), false);
+  assert.equal(canAccessSpecies(tier1, 'guest@example.com', true), true);
+  assert.equal(canAccessSpecies(tier5, 'guest@example.com', false), true);
+
+  assert.ok(filterSpeciesCatalog('Kryptonians', 0).some((s) => s.rank === 62));
+  assert.equal(filterSpeciesCatalog('', 4).length, 20);
+});
+
+test('SphericalCharacterController supports species cosmic flight and speed scaling without NaN', () => {
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const world = new SparseVoxelWorld(cfg);
+  const player = new SphericalCharacterController(cfg);
+  const spawnDir = findScenicContinentalSpawn(cfg);
+  player.spawnOnSurface(spawnDir, world);
+  const startAlt = player.getAltitudeMeters();
+
+  player.setMotionProfile({ speedMultiplier: 5.0, jumpMultiplier: 2.5, flightEnabled: true, gravityScale: 1.0 });
+  for (let i = 0; i < 60; i++) {
+    player.step(1 / 60, { forwardAxis: 1, strafeAxis: 0, yawDeltaRad: 0, jumpPressed: false, sprint: true, ascendAxis: 1 }, world);
+  }
+  const endAlt = player.getAltitudeMeters();
+  assert.ok(endAlt > startAlt + 30, `Expected upward flight gain > 30m, got ${endAlt - startAlt}`);
+  assert.ok(Number.isFinite(player.pos64.x) && Number.isFinite(player.pos64.y) && Number.isFinite(player.pos64.z));
+});

@@ -1,9 +1,20 @@
+import { OWNER_EMAIL, type SpeciesEntry } from '../data/speciesCatalog';
+
 interface TitleOverlayProps {
+  activeSpecies: SpeciesEntry;
+  isOwner: boolean;
   onStartOrbit: () => void;
   onStartSurface: () => void;
+  onOpenSpeciesCodex: () => void;
 }
 
-export function TitleOverlay({ onStartOrbit, onStartSurface }: TitleOverlayProps) {
+export function TitleOverlay({
+  activeSpecies,
+  isOwner,
+  onStartOrbit,
+  onStartSurface,
+  onOpenSpeciesCodex,
+}: TitleOverlayProps) {
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-6 sm:p-10">
       {/* Subtle left-side scrim for WCAG AA legibility without obscuring the rotating planet */}
@@ -17,12 +28,14 @@ export function TitleOverlay({ onStartOrbit, onStartSurface }: TitleOverlayProps
       />
 
       {/* Top minimal spec line (no pills, no dots) */}
-      <div className="flex items-center gap-3 text-xs tracking-wide text-slate-300/90 font-mono-tabular hud-text-shadow">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tracking-wide text-slate-300/90 font-mono-tabular hud-text-shadow">
         <span>Diameter 1,000,000 km</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
-        <span>Float64 RTE Quadtree</span>
+        <span>100 Playable Species (Tiers 1–5)</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
-        <span>Walkable Voxel Surface</span>
+        <span className="text-amber-300/95">
+          {isOwner ? `Owner: ${OWNER_EMAIL}` : `Realm Owner: ${OWNER_EMAIL}`}
+        </span>
       </div>
 
       {/* Left-third negative-space title lockup & primary CTA */}
@@ -60,9 +73,13 @@ export function TitleOverlay({ onStartOrbit, onStartSurface }: TitleOverlayProps
           </div>
         </div>
 
-        <p className="text-sm text-slate-300/95 leading-relaxed max-w-md hud-text-shadow mb-7">
-          Dive seamlessly from orbital space down to 1-meter walkable highlands, walk across the poles without gimbal
-          lock, and construct greedy-meshed stone keeps on a 500,000 km radius sphere.
+        <p className="text-sm text-slate-300/95 leading-relaxed max-w-md hud-text-shadow mb-3">
+          Dive seamlessly from orbital space down to 1-meter walkable highlands, embody any of 100 cosmic and mythic
+          species across five tiers, and raise greedy-meshed keeps on a 500,000 km radius sphere.
+        </p>
+
+        <p className="text-xs text-amber-200/90 font-mono-tabular hud-text-shadow mb-6">
+          Active Lineage: #{activeSpecies.rank} {activeSpecies.name} ({activeSpecies.universe})
         </p>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -88,6 +105,17 @@ export function TitleOverlay({ onStartOrbit, onStartSurface }: TitleOverlayProps
           >
             Land at Ironhold Citadel
           </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenSpeciesCodex();
+            }}
+            className="px-4 py-3 rounded-lg hud-surface hover:bg-slate-800/90 text-amber-300 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Species Codex (100)
+          </button>
         </div>
       </div>
 
@@ -95,13 +123,13 @@ export function TitleOverlay({ onStartOrbit, onStartSurface }: TitleOverlayProps
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300/85 hud-text-shadow">
         <span>Drag Orbit / Look</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
-        <span>Scroll Zoom</span>
-        <span aria-hidden="true" className="text-slate-500">·</span>
         <span>WASD Walk</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
-        <span>Space Jump</span>
+        <span>F Flight</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
-        <span>Click Place / Right-Click Dig</span>
+        <span>R Species (100)</span>
+        <span aria-hidden="true" className="text-slate-500">·</span>
+        <span>O Owner</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
         <span>M Map</span>
         <span aria-hidden="true" className="text-slate-500">·</span>
