@@ -1,0 +1,6 @@
+{
+  "name": "Voxel Realms — 1,000,000 km Walkable Planet",
+  "description": "Interactive 1,000,000 km diameter Earth-like spherical 3D planet engine with double-precision quadtree LOD, crack-hiding skirts, Rayleigh atmosphere, walkable pole-safe physics, greedy-meshed voxel castles, and VRVD delta persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

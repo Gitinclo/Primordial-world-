@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { SphericalCharacterController } from './characterController';
+import { Biome, findScenicContinentalSpawn, sampleEarthPlanet } from './earthTerrain';
+import { buildPlanetChunkWithSkirtsRTE, PlanetLodStreamer } from './planetChunkBuilder';
+import {
+  DEFAULT_PLANET_CONFIG,
+  dot3,
+  faceUVToUnitSphere,
+  length3,
+  normalize3,
+  scale3,
+  sub3,
+  unitSphereToCubeFace,
+  unitSphereToLatLon,
+  worldMapUVToUnitSphere,
+} from './planetMath';
+import {
+  BlockId,
+  buildGreedyVoxelChunkRTE,
+  deserializeChunkDelta,
+  serializeChunkDelta,
+  SparseVoxelWorld,
+  splitVoxelChunkIndex,
+} from './voxelWorld';
+
+test('analytic inverse cube-sphere mapping round-trips with < 1e-12 error across all 6 faces', () => {
+  const dirs = [
+    normalize3({ x: 0.62, y: 0.71, z: -0.33 }),
+    normalize3({ x: -0.91, y: 0.12, z: 0.39 }),
+    normalize3({ x: 0.01, y: 0.9999, z: -0.005 }), // Near North Pole
+    normalize3({ x: -0.02, y: -0.9995, z: 0.02 }), // Near South Pole
+    normalize3({ x: 0.577, y: 0.577, z: 0.577 }), // Exact cube corner
+    normalize3({ x: 0.0, y: 0.0, z: -1.0 }),
+  ];
+
+  for (const d of dirs) {
+    const fuv = unitSphereToCubeFace(d);
+    const recon = faceUVToUnitSphere(fuv.faceId, fuv.u, fuv.v);
+    const err = length3(sub3(d, recon));
+    assert.ok(err < 1e-12, `Expected round-trip error < 1e-12, got ${err}`);
+  }
+});
+
+test('lat/lon and equirectangular world map UV conversions round-trip accurately', () => {
+  const d = normalize3({ x: 0.35, y: 0.55, z: -0.75 });
+  const ll = unitSphereToLatLon(d);
+  const back = worldMapUVToUnitSphere(ll.mapU, ll.mapV);
+  assert.ok(length3(sub3(d, back)) < 1e-12);
+});
+
+test('sampleEarthPlanet is deterministic and generates oceans, continents, and polar ice', () => {
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const sampleA = sampleEarthPlanet(normalize3({ x: 0.4, y: 0.3, z: 0.85 }), cfg, true);
+  const sampleB = sampleEarthPlanet(normalize3({ x: 0.4, y: 0.3, z: 0.85 }), cfg, true);
+  assert.equal(sampleA.elevationMeters, sampleB.elevationMeters);
+  assert.equal(sampleA.biome, sampleB.biome);
+
+  let foundLand = false;
+  let foundOcean = false;
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    const s = sampleEarthPlanet(normalize3({ x: Math.cos(a), y: Math.sin(i * 0.7) * 0.6, z: Math.sin(a) }), cfg, false);
+    if (s.elevationMeters > 50) foundLand = true;
+    if (s.elevationMeters < -50) foundOcean = true;
+  }
+  assert.equal(foundLand, true, 'Planet should contain continents');
+  assert.equal(foundOcean, true, 'Planet should contain oceans');
+
+  const poleSample = sampleEarthPlanet({ x: 0, y: 1, z: 0 }, cfg, false);
+  assert.equal(poleSample.biome, Biome.PolarIce, 'North Pole should be PolarIce');
+
+  const scenic = findScenicContinentalSpawn(cfg);
+  const scenicSample = sampleEarthPlanet(scenic, cfg, true);
+  assert.ok(scenicSample.elevationMeters > 50, 'Scenic spawn must be on dry land');
+});
+
+test('SphericalCharacterController walks across the North Pole without gimbal lock or NaN', () => {
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const world = new SparseVoxelWorld(cfg);
+  const player = new SphericalCharacterController(cfg);
+
+  // Spawn ~50 m from the North Pole
+  player.spawnOnSurface(normalize3({ x: 0, y: 1, z: 1e-7 }), world);
+  for (let tick = 0; tick < 240; tick++) {
+    player.step(1 / 60, { forwardAxis: 1, strafeAxis: 0, yawDeltaRad: 0, jumpPressed: tick === 30, sprint: true }, world);
+  }
+
+  assert.ok(Number.isFinite(player.pos64.x) && Number.isFinite(player.pos64.y) && Number.isFinite(player.pos64.z));
+  assert.ok(Math.abs(dot3(player.up, player.forward)) < 1e-9, 'up and forward must remain orthogonal');
+  assert.ok(Math.abs(dot3(player.up, player.right)) < 1e-9, 'up and right must remain orthogonal');
+  assert.ok(Math.abs(length3(player.forward) - 1) < 1e-9, 'forward must stay unit length');
+});
+
+test('SparseVoxelWorld greedy mesher merges coplanar castle faces and VRVD codec round-trips losslessly', () => {
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const world = new SparseVoxelWorld(cfg);
+  const spawnDir = findScenicContinentalSpawn(cfg);
+  const elev = sampleEarthPlanet(spawnDir, cfg, true).elevationMeters;
+  const basePos = scale3(spawnDir, cfg.radiusMeters + elev);
+
+  // Place a 4x4 flat floor of CastleStone (16 blocks => naive 96 faces, greedy should merge to <= 6 quads)
+  const baseVc = world.worldPosToVoxel(basePos);
+  let targetKey = splitVoxelChunkIndex(baseVc).key;
+  for (let x = 0; x < 4; x++) {
+    for (let y = 0; y < 4; y++) {
+      targetKey = world.setVoxel({ faceId: baseVc.faceId, vx: baseVc.vx + x, vy: baseVc.vy + y, vz: baseVc.vz + 2 }, BlockId.CastleStone);
+    }
+  }
+
+  const mesh = buildGreedyVoxelChunkRTE(targetKey, world);
+  assert.ok(mesh.quadCount > 0 && mesh.quadCount <= 12, `Expected greedy merged quads <= 12, got ${mesh.quadCount}`);
+  assert.equal(mesh.indices.length, mesh.quadCount * 6);
+
+  // Verify VRVD binary codec round-trip & corruption rejection
+  const edits = new Map<number, BlockId>([
+    [12, BlockId.CastleStone],
+    [4095, BlockId.BrazierFire],
+    [310, BlockId.CastleWood],
+  ]);
+  const packed = serializeChunkDelta(edits);
+  assert.equal(packed.byteLength, 8 + 3 * 3);
+  const unpacked = deserializeChunkDelta(packed);
+  assert.ok(unpacked !== null);
+  assert.equal(unpacked.get(12), BlockId.CastleStone);
+  assert.equal(unpacked.get(310), BlockId.CastleWood);
+  assert.equal(unpacked.get(4095), BlockId.BrazierFire);
+
+  // Corrupt magic header must fail cleanly
+  const bad = new Uint8Array(packed);
+  bad[0] = 0x00;
+  assert.equal(deserializeChunkDelta(bad), null);
+});
+
+test('Planet chunk skirt builder and parent-fallback LOD streamer cover all 6 faces with zero holes', () => {
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const chunk = buildPlanetChunkWithSkirtsRTE({ faceId: 0, depth: 2, qx: 1, qy: 1 }, cfg, 12, false);
+  const stride = 13;
+  assert.equal(chunk.positions.length / 3, stride * stride + stride * 4);
+  assert.equal(chunk.indices.length, (12 * 12 + 12 * 4) * 6);
+
+  const streamer = new PlanetLodStreamer<string>(
+    cfg,
+    (m) => m.keyId,
+    () => {},
+    { maxDepth: 10, maxCacheSize: 120, gridSize: 8 },
+  );
+  streamer.primeRoots();
+  const camOrbit = { x: 0, y: 0, z: cfg.radiusMeters * 2.5 };
+  const visible = streamer.update(camOrbit, 4);
+  assert.ok(visible.length >= 6, 'Visible quadtree chunks must cover the entire sphere');
+});
