@@ -207,3 +207,87 @@ test('SphericalCharacterController supports species cosmic flight and speed scal
   assert.ok(endAlt > startAlt + 30, `Expected upward flight gain > 30m, got ${endAlt - startAlt}`);
   assert.ok(Number.isFinite(player.pos64.x) && Number.isFinite(player.pos64.y) && Number.isFinite(player.pos64.z));
 });
+
+test('The Anantakosha manifests exactly 100 celestial arms holding 100 Infinity Omniverses across all 3 cosmic zones', async () => {
+  const {
+    ANANTAKOSHA_CHRONOLOGY,
+    ANANTAKOSHA_PROFILE,
+    CYCLE_OF_HANDS_MODES,
+    buildHundredArmDescriptors,
+    getCycleOfHandsMeta,
+  } = await import('../data/anantakoshaLore');
+
+  const haloArms = buildHundredArmDescriptors();
+  const totalArms =
+    haloArms.length + ANANTAKOSHA_PROFILE.primaryForegroundArms + ANANTAKOSHA_PROFILE.colossalPalmArms;
+  assert.equal(haloArms.length, 96, 'Concentric 3-ring halo must have 24 + 32 + 40 = 96 arms');
+  assert.equal(totalArms, 100, 'Total celestial arms must equal exactly 100');
+  assert.equal(ANANTAKOSHA_PROFILE.totalArms, 100);
+  assert.equal(ANANTAKOSHA_PROFILE.totalOmniverses, 100);
+  assert.equal(ANANTAKOSHA_PROFILE.ownerEmail, 'creatergame31@gmail.com');
+
+  const zones = new Set(haloArms.map((a) => a.zone));
+  assert.deepEqual([...zones].sort(), ['cradling', 'reclamation', 'weaving']);
+
+  for (const arm of haloArms) {
+    assert.ok(
+      Number.isFinite(arm.originX) &&
+        Number.isFinite(arm.originY) &&
+        Number.isFinite(arm.originZ) &&
+        arm.upperLength > 0 &&
+        arm.foreLength > 0 &&
+        arm.orbRadius > 0,
+      `Arm #${arm.index} must have finite positive geometry`,
+    );
+  }
+
+  assert.equal(ANANTAKOSHA_CHRONOLOGY.length, 4);
+  assert.equal(CYCLE_OF_HANDS_MODES.length, 5);
+  assert.equal(getCycleOfHandsMeta('unblinking').shortLabel, 'Unblinking');
+
+  // Verify 1000x velocity + 0.00g zero-gravity levitation stays finite on the 500,000 km sphere
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const world = new SparseVoxelWorld(cfg);
+  const player = new SphericalCharacterController(cfg);
+  player.spawnOnSurface(findScenicContinentalSpawn(cfg), world);
+  player.setMotionProfile({ speedMultiplier: 1000, jumpMultiplier: 4, flightEnabled: true, gravityScale: 0.0 });
+  for (let i = 0; i < 30; i++) {
+    player.step(1 / 60, { forwardAxis: 1, strafeAxis: 0, yawDeltaRad: 0, jumpPressed: false, sprint: true, ascendAxis: 1 }, world);
+  }
+  assert.ok(Number.isFinite(player.pos64.x) && Number.isFinite(player.pos64.y) && Number.isFinite(player.pos64.z));
+});
+
+test('Anantakosha Weaving creates a monumental Omniverse Sanctum and Reclamation dissolves all structures cleanly', () => {
+  const cfg = DEFAULT_PLANET_CONFIG;
+  const world = new SparseVoxelWorld(cfg);
+  const spawnDir = findScenicContinentalSpawn(cfg);
+  const elev = sampleEarthPlanet(spawnDir, cfg, true).elevationMeters;
+  const centerPos = scale3(spawnDir, cfg.radiusMeters + elev);
+
+  const woven = world.stampOmniverseGrandCitadel(centerPos, 'Anantakosha Omniverse Sanctum');
+  assert.ok(woven.blockCount > 400, `Expected > 400 sanctum voxels, got ${woven.blockCount}`);
+  assert.equal(world.getCastles().length, 1);
+  assert.equal(world.getCastles()[0].name, 'Anantakosha Omniverse Sanctum');
+
+  // Verify every affected chunk greedy-meshes cleanly with positive quads
+  const dirtyIds = world.consumeDirtyChunkIds();
+  assert.ok(dirtyIds.length > 0, 'Woven sanctum must mark voxel chunks dirty');
+  let totalQuads = 0;
+  for (const id of dirtyIds) {
+    const key = world.getChunkKeyById(id);
+    assert.ok(key !== undefined);
+    const built = buildGreedyVoxelChunkRTE(key, world);
+    totalQuads += built.quadCount;
+  }
+  assert.ok(totalQuads > 100, `Expected > 100 greedy quads for Grand Sanctum, got ${totalQuads}`);
+
+  // Reclaim the 36m radius back into stardust
+  const editedBefore = world.getStats().editedVoxels;
+  const reclaimed = world.reclaimArea(centerPos, 36);
+  assert.equal(reclaimed.reclaimedVoxels, editedBefore, 'Reclamation must dissolve every sanctum voxel');
+  assert.equal(reclaimed.reclaimedCastles, 1, 'Reclamation must clear the sanctum landmark');
+  assert.equal(world.getCastles().length, 0);
+  assert.equal(world.getStats().editedVoxels, 0);
+});
+
+

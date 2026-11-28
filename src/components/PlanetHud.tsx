@@ -5,6 +5,7 @@ import {
   Code2,
   Compass,
   Crown,
+  Eye,
   Footprints,
   Globe,
   Hammer,
@@ -17,15 +18,19 @@ import {
   VolumeX,
   Wind,
 } from 'lucide-react';
+import { getCycleOfHandsMeta, type CycleOfHandsMode } from '../data/anantakoshaLore';
 import type { SpeciesEntry } from '../data/speciesCatalog';
 import { formatAltitude, formatLatLon } from '../planet/planetMath';
 import { BlockId } from '../planet/voxelWorld';
-import type { AltitudePreset, CameraMode, PlanetTelemetry } from '../scene/PlanetViewport';
+import type { AltitudePreset, AvatarCameraView, CameraMode, PlanetTelemetry } from '../scene/PlanetViewport';
 
 interface PlanetHudProps {
   telemetry: PlanetTelemetry;
   activeSpecies: SpeciesEntry;
   isOwner: boolean;
+  avatarThumbUrl: string;
+  avatarCameraView: AvatarCameraView;
+  cycleMode: CycleOfHandsMode;
   flightEnabled: boolean;
   selectedBlock: BlockId;
   sunAngleDeg: number;
@@ -40,6 +45,7 @@ interface PlanetHudProps {
   onPlaceOrDig: (dig: boolean) => void;
   onBuildKeep: () => void;
   onToggleFlight: () => void;
+  onCycleAvatarView: () => void;
   onSunAngleChange: (deg: number) => void;
   onToggleClouds: () => void;
   onOpenSpeciesCodex: () => void;
@@ -62,6 +68,9 @@ export function PlanetHud({
   telemetry,
   activeSpecies,
   isOwner,
+  avatarThumbUrl,
+  avatarCameraView,
+  cycleMode,
   flightEnabled,
   selectedBlock,
   sunAngleDeg,
@@ -76,6 +85,7 @@ export function PlanetHud({
   onPlaceOrDig,
   onBuildKeep,
   onToggleFlight,
+  onCycleAvatarView,
   onSunAngleChange,
   onToggleClouds,
   onOpenSpeciesCodex,
@@ -114,14 +124,18 @@ export function PlanetHud({
             {telemetry.castleCount} {telemetry.castleCount === 1 ? 'Keep' : 'Keeps'} ({telemetry.vrvdBytes} B)
           </span>
         </div>
-        <div className="flex items-center gap-2 text-[11px] text-slate-300/90 font-mono-tabular">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300/90 font-mono-tabular">
           <span style={{ color: activeSpecies.accentHex }}>
             #{activeSpecies.rank} {activeSpecies.name} (T{activeSpecies.tier})
           </span>
           {isOwner && (
             <>
               <span aria-hidden="true" className="text-slate-500">·</span>
-              <span className="text-amber-300">Owner</span>
+              <span className="text-amber-300">The Anantakosha · 100 Arms</span>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span style={{ color: getCycleOfHandsMeta(cycleMode).accentHex }}>
+                {getCycleOfHandsMeta(cycleMode).shortLabel} [X]
+              </span>
             </>
           )}
         </div>
@@ -147,17 +161,25 @@ export function PlanetHud({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Open Realm Owner Console (O)"
-          title="Owner Console [O]"
+          aria-label="Open Realm Owner Console and 3D Avatar (O)"
+          title="Owner & 3D Avatar [O]"
           onClick={(e) => {
             e.currentTarget.blur();
             onOpenOwnerConsole();
           }}
-          className={`h-10 px-3 rounded-lg hud-surface hover:bg-slate-800/95 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`h-10 px-2.5 rounded-lg hud-surface hover:bg-slate-800/95 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             isOwner ? 'text-amber-300 border-amber-400/35' : 'text-slate-200'
           }`}
         >
-          <Crown className="w-4 h-4 text-amber-400" />
+          {isOwner ? (
+            <img
+              src={avatarThumbUrl}
+              alt="Owner Avatar"
+              className="w-6 h-6 rounded object-cover border border-amber-400/60"
+            />
+          ) : (
+            <Crown className="w-4 h-4 text-amber-400" />
+          )}
           <span className="hidden md:inline">Owner</span>
         </button>
 
@@ -220,8 +242,8 @@ export function PlanetHud({
         </button>
       </div>
 
-      {/* Center Crosshair Reticle (Walk Mode Only) */}
-      {telemetry.mode === 'walk' && (
+      {/* Center Crosshair Reticle (Walk Mode 1st/3rd Person Only) */}
+      {telemetry.mode === 'walk' && avatarCameraView !== 'showcase' && (
         <div
           aria-hidden="true"
           className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
@@ -370,6 +392,23 @@ export function PlanetHud({
               >
                 <Hammer className="w-3.5 h-3.5 text-amber-400" />
                 <span>{selectedBlock === BlockId.Air ? 'Dig' : 'Place'}</span>
+              </button>
+
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Cycle 3D Avatar Camera View (V)"
+                title="Cycle 3rd Person / Front Showcase / 1st Person [V]"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onCycleAvatarView();
+                }}
+                className="px-2 py-1.5 rounded-md bg-slate-900/75 hover:bg-slate-800 text-amber-200 border border-slate-700/70 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Eye className="w-3.5 h-3.5 text-amber-400" />
+                <span>
+                  {avatarCameraView === 'third' ? '3rd' : avatarCameraView === 'showcase' ? 'Front' : '1st'}
+                </span>
               </button>
 
               {(activeSpecies.canFly || isOwner) && (

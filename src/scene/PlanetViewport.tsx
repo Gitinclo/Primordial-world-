@@ -29,6 +29,12 @@ import {
   buildLocalSurfacePatch,
   type LocalSurfacePatch,
 } from './localTerrainPatch';
+import { type CycleOfHandsMode } from '../data/anantakoshaLore';
+import {
+  createOwnerCosmicAvatar,
+  type AvatarAuraTheme,
+  type OmniversePulseKind,
+} from './ownerAvatar3d';
 import {
   createAtmosphereMaterial,
   createCloudMaterial,
@@ -41,6 +47,17 @@ import { soundFx } from './soundEffects';
 
 export type CameraMode = 'orbit' | 'walk';
 export type AltitudePreset = 'orbit' | 'atmosphere' | 'flyby' | 'surface';
+export type AvatarCameraView = 'third' | 'showcase' | 'first';
+
+export interface OwnerAvatarConfig {
+  visible: boolean;
+  theme: AvatarAuraTheme;
+  scale: number;
+  cameraView: AvatarCameraView;
+  cycleMode: CycleOfHandsMode;
+  orbitalDeityVisible: boolean;
+  astralSky: boolean;
+}
 
 export interface PlanetTelemetry {
   mode: CameraMode;
@@ -73,8 +90,12 @@ export interface PlanetViewportHandle {
   setMotionProfile: (profile: Partial<MotionProfile>) => void;
   setReachMeters: (reach: number) => void;
   setGhostAccentHex: (hex: string) => void;
+  setAvatarConfig: (cfg: Partial<OwnerAvatarConfig>) => void;
   placeOrDigAhead: (dig?: boolean) => void;
   buildKeepAhead: (customName?: string) => void;
+  weaveOmniverseCitadel: (customName?: string) => void;
+  reclaimRealityAhead: () => void;
+  triggerOmniversePulse: (kind: OmniversePulseKind) => void;
 }
 
 interface PlanetViewportProps {
@@ -335,8 +356,12 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
       setMotionProfile: (p) => apiRef.current?.setMotionProfile(p),
       setReachMeters: (r) => apiRef.current?.setReachMeters(r),
       setGhostAccentHex: (hex) => apiRef.current?.setGhostAccentHex(hex),
+      setAvatarConfig: (c) => apiRef.current?.setAvatarConfig(c),
       placeOrDigAhead: (dig) => apiRef.current?.placeOrDigAhead(dig),
       buildKeepAhead: (name) => apiRef.current?.buildKeepAhead(name),
+      weaveOmniverseCitadel: (name) => apiRef.current?.weaveOmniverseCitadel(name),
+      reclaimRealityAhead: () => apiRef.current?.reclaimRealityAhead(),
+      triggerOmniversePulse: (kind) => apiRef.current?.triggerOmniversePulse(kind),
     }));
 
     useEffect(() => {
@@ -446,6 +471,21 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
       ghostBox.visible = false;
       ghostBox.renderOrder = 6;
       scene.add(ghostBox);
+
+      // Bespoke 3D 100-Arm Infinite Omniverse Deity Avatar (The Anantakosha) for creatergame31@gmail.com
+      const ownerAvatar = createOwnerCosmicAvatar('omniverse', 'equilibrium');
+      ownerAvatar.root.visible = false;
+      ownerAvatar.root.renderOrder = 5;
+      scene.add(ownerAvatar.root);
+      const avatarConfig: OwnerAvatarConfig = {
+        visible: true,
+        theme: 'omniverse',
+        scale: 1,
+        cameraView: 'third',
+        cycleMode: 'equilibrium',
+        orbitalDeityVisible: true,
+        astralSky: false,
+      };
 
       // 4. Deterministic Planet World + Starter Ironhold Citadel + Upright Pine Grove & Banners
       const voxelWorld = new SparseVoxelWorld(cfg);
@@ -584,7 +624,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
       let mode: CameraMode = 'orbit';
       let orbitLonRad = (starterLatLon.lonDeg * Math.PI) / 180 + 0.15;
       let orbitLatRad = clamp((starterLatLon.latDeg * Math.PI) / 180 + 0.08, -1.35, 1.35);
-      let orbitAltitudeM = R * 1.65;
+      let orbitAltitudeM = R * 2.15;
       let targetOrbitLonRad = orbitLonRad;
       let targetOrbitLatRad = orbitLatRad;
       let targetOrbitAltitudeM = orbitAltitudeM;
@@ -815,6 +855,49 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
         onFeedbackRef.current?.('Returned to Ironhold Citadel');
       };
 
+      const weaveOmniverseCitadel = (customName?: string) => {
+        const anchorDir =
+          mode === 'walk'
+            ? normalize3(add3(player.pos64, scale3(player.forward, 22 * Math.max(1, Math.min(avatarConfig.scale, 3)))))
+            : {
+                x: Math.cos(orbitLatRad) * Math.cos(orbitLonRad),
+                y: Math.sin(orbitLatRad),
+                z: Math.cos(orbitLatRad) * Math.sin(orbitLonRad),
+              };
+        const elev = Math.max(4, sampleEarthPlanet(anchorDir, cfg, true).elevationMeters);
+        const keepPos = scale3(anchorDir, R + elev);
+        const keepIndex = voxelWorld.getCastles().length + 1;
+        const keepName = customName || `Anantakosha Omniverse Sanctum #${keepIndex}`;
+        const landmark = voxelWorld.stampOmniverseGrandCitadel(keepPos, keepName);
+        syncDirtyVoxelChunks();
+        ownerAvatar.triggerPulse('weaving');
+        soundFx.playCastleBuilt();
+        onFeedbackRef.current?.(`The Weaving · Raised ${keepName} (${landmark.blockCount} voxels)`);
+      };
+
+      const reclaimRealityAhead = () => {
+        const targetPos =
+          mode === 'walk'
+            ? add3(player.pos64, scale3(player.forward, 18))
+            : scale3(
+                {
+                  x: Math.cos(orbitLatRad) * Math.cos(orbitLonRad),
+                  y: Math.sin(orbitLatRad),
+                  z: Math.cos(orbitLatRad) * Math.sin(orbitLonRad),
+                },
+                R,
+              );
+        const res = voxelWorld.reclaimArea(targetPos, 36);
+        syncDirtyVoxelChunks();
+        ownerAvatar.triggerPulse('reclamation');
+        soundFx.playModeShift();
+        onFeedbackRef.current?.(
+          res.reclaimedVoxels > 0
+            ? `The Reclamation · Dissolved ${res.reclaimedVoxels} voxels into cosmic stardust`
+            : 'The Reclamation · Reality wave swept pure earth (0 structures in range)',
+        );
+      };
+
       apiRef.current = {
         setMode: switchMode,
         flyToPreset,
@@ -833,13 +916,42 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
           player.setMotionProfile(p);
         },
         setReachMeters: (r) => {
-          editReachMeters = clamp(r, 3.0, 20.0);
+          editReachMeters = clamp(r, 3.0, 80.0);
         },
         setGhostAccentHex: (hex) => {
           (ghostBox.material as THREE.LineBasicMaterial).color.set(hex);
         },
+        setAvatarConfig: (next) => {
+          if (next.visible !== undefined) avatarConfig.visible = next.visible;
+          if (next.theme !== undefined) {
+            avatarConfig.theme = next.theme;
+            ownerAvatar.setTheme(next.theme);
+          }
+          if (next.scale !== undefined) {
+            avatarConfig.scale = clamp(next.scale, 0.5, 80);
+          }
+          if (next.cameraView !== undefined) {
+            avatarConfig.cameraView = next.cameraView;
+          }
+          if (next.cycleMode !== undefined) {
+            avatarConfig.cycleMode = next.cycleMode;
+            ownerAvatar.setCycleMode(next.cycleMode);
+          }
+          if (next.orbitalDeityVisible !== undefined) {
+            avatarConfig.orbitalDeityVisible = next.orbitalDeityVisible;
+          }
+          if (next.astralSky !== undefined) {
+            avatarConfig.astralSky = next.astralSky;
+          }
+        },
         placeOrDigAhead,
         buildKeepAhead,
+        weaveOmniverseCitadel,
+        reclaimRealityAhead,
+        triggerOmniversePulse: (kind) => {
+          ownerAvatar.triggerPulse(kind);
+          soundFx.playModeShift();
+        },
       };
 
       window.addEventListener('keydown', handleKeyDown);
@@ -955,10 +1067,54 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
             ensureLocalSurfacePatch(player.up);
           }
 
-          camPos64 = add3(player.pos64, scale3(player.up, 1.75));
-          camForward = getWalkLookDir();
-          camRight = player.right;
-          camUp = normalize3(cross3(camRight, camForward));
+          // Position & orient camera according to First-Person, Third-Person, or Hero Front Showcase view
+          const scale = avatarConfig.scale;
+          const showAvatar = avatarConfig.visible && avatarConfig.cameraView !== 'first';
+
+          if (showAvatar && avatarConfig.cameraView === 'showcase') {
+            // Monumental Front Showcase camera framing all 100 Celestial Arms, 100 Infinity Omniverses,
+            // both colossal foreground galaxy palms, god-rays corona, and the Halo of Absolute Causality
+            const frontOffset = add3(
+              add3(scale3(player.forward, 6.9 * scale), scale3(player.right, 1.35 * scale)),
+              scale3(player.up, 2.95 * scale),
+            );
+            camPos64 = add3(player.pos64, frontOffset);
+            const lookTarget = add3(player.pos64, scale3(player.up, 2.45 * scale));
+            camForward = normalize3(sub3(lookTarget, camPos64));
+            camRight = normalize3(cross3(camForward, player.up));
+            camUp = normalize3(cross3(camRight, camForward));
+          } else if (showAvatar && avatarConfig.cameraView === 'third') {
+            // Grand over-the-shoulder 3rd-person view behind the 100-Arm Infinite Weaver
+            const lookDir = getWalkLookDir();
+            const camBack = add3(
+              add3(scale3(lookDir, -8.2 * scale), scale3(player.up, 4.05 * scale)),
+              scale3(player.right, 0.9 * scale),
+            );
+            camPos64 = add3(player.pos64, camBack);
+            const lookTarget = add3(
+              add3(player.pos64, scale3(player.up, 2.75 * scale)),
+              scale3(lookDir, 14.0 * scale),
+            );
+            camForward = normalize3(sub3(lookTarget, camPos64));
+            camRight = normalize3(cross3(camForward, player.up));
+            camUp = normalize3(cross3(camRight, camForward));
+          } else {
+            camPos64 = add3(player.pos64, scale3(player.up, 1.75));
+            camForward = getWalkLookDir();
+            camRight = player.right;
+            camUp = normalize3(cross3(camRight, camForward));
+          }
+
+          // Update 3D Cosmic Sovereign Avatar transform & animation on curved planet surface
+          ownerAvatar.root.visible = showAvatar;
+          if (showAvatar) {
+            const avatarRte = toRte(player.pos64, camPos64);
+            ownerAvatar.root.position.set(avatarRte.x, avatarRte.y, avatarRte.z);
+            ownerAvatar.root.quaternion.copy(makeRightHandedSurfaceQuaternion(player.right, player.up));
+            ownerAvatar.root.scale.setScalar(scale);
+            ownerAvatar.skinMat.uniforms.uSunDir.value.copy(_sunVec);
+            ownerAvatar.update(elapsedS, length3(player.vel64), player.flying);
+          }
 
           // Ghost placement box aligned cleanly with right-handed surface frame (det = +1)
           const targetPt = getTargetEditPoint();
@@ -967,7 +1123,38 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
           const ghostRte = toRte(targetCenter64, camPos64);
           ghostBox.position.set(ghostRte.x, ghostRte.y, ghostRte.z);
           ghostBox.quaternion.copy(makeRightHandedSurfaceQuaternion(player.right, player.up));
-          ghostBox.visible = state === 'playing';
+          ghostBox.visible = state === 'playing' && avatarConfig.cameraView !== 'showcase';
+        }
+
+        const camAltM = Math.max(0, length3(camPos64) - R);
+
+        // Galactic Orbital Manifestation: The Anantakosha frames the entire 1,000,000 km planet in a 360° 100-Arm Cosmic Halo!
+        if (mode === 'orbit' || state === 'title') {
+          const showGalacticDeity =
+            avatarConfig.visible && avatarConfig.orbitalDeityVisible && camAltM > R * 0.45;
+          ownerAvatar.root.visible = showGalacticDeity;
+          if (showGalacticDeity) {
+            const planetCenterRte = scale3(camPos64, -1);
+            const planetRay = normalize3(planetCenterRte);
+            const galacticScale = R * 0.72;
+            // Align the 100-arm concentric halo center (y_local ≈ 2.94) directly behind the planet's exact visual center
+            const behindPlanet = add3(
+              planetCenterRte,
+              add3(
+                scale3(planetRay, R * 1.08),
+                scale3(camUp, -2.94 * galacticScale),
+              ),
+            );
+            const deityRight = normalize3(cross3(planetRay, camUp));
+            const deityUp = normalize3(cross3(deityRight, planetRay));
+            ownerAvatar.root.position.set(behindPlanet.x, behindPlanet.y, behindPlanet.z);
+            ownerAvatar.root.quaternion.copy(
+              makeRightHandedSurfaceQuaternion(scale3(deityRight, -1), deityUp),
+            );
+            ownerAvatar.root.scale.setScalar(galacticScale);
+            ownerAvatar.skinMat.uniforms.uSunDir.value.copy(_sunVec);
+            ownerAvatar.update(elapsedS, 0, true);
+          }
         }
 
         // Right-handed camera basis at GPU origin (0,0,0)
@@ -978,14 +1165,17 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
         camera.quaternion.setFromRotationMatrix(_camMat);
         camera.position.set(0, 0, 0);
 
-        const camAltM = Math.max(0, length3(camPos64) - R);
         const subDir = normalize3(camPos64);
         const sunElevAtCam = subDir.x * _sunVec.x + subDir.y * _sunVec.y + subDir.z * _sunVec.z;
 
-        // Fade starfield smoothly away during sunlit surface daytime
+        // Fade starfield smoothly away during sunlit surface daytime — UNLESS Aethel-Singularity Astral Sky is invoked!
         const inAtmoFactor = 1 - clamp((camAltM - 15_000) / 160_000, 0, 1);
         const daySkyFactor = clamp((sunElevAtCam + 0.1) / 0.35, 0, 1);
-        starsMat.opacity = clamp(0.92 * (1 - inAtmoFactor * daySkyFactor), 0.0, 0.92);
+        const astralSurfaceActive = mode === 'walk' && avatarConfig.astralSky;
+        starsMat.opacity = astralSurfaceActive
+          ? 1.0
+          : clamp(0.92 * (1 - inAtmoFactor * daySkyFactor), 0.0, 0.92);
+        atmoMesh.visible = !astralSurfaceActive;
 
         const planetCenterX = -camPos64.x;
         const planetCenterY = -camPos64.y;
@@ -1157,6 +1347,7 @@ export const PlanetViewport = forwardRef<PlanetViewportHandle, PlanetViewportPro
         canvas.removeEventListener('webglcontextrestored', handleContextRestored);
 
         lodStreamer.disposeAll();
+        ownerAvatar.dispose();
         if (activeLocalPatch) activeLocalPatch.mesh.geometry.dispose();
         for (const vc of voxelMeshCache.values()) {
           vc.mesh.geometry.dispose();

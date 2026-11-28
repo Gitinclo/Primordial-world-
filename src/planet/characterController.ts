@@ -118,9 +118,9 @@ export class SphericalCharacterController {
       wish = scale3(wish, 1 / Math.max(1, wishLen));
     }
 
-    const speedMul = clamp(this.motion.speedMultiplier, 0.5, 250);
-    const jumpMul = clamp(this.motion.jumpMultiplier, 0.5, 8);
-    const gravScale = clamp(this.motion.gravityScale, 0.1, 3.0);
+    const speedMul = clamp(this.motion.speedMultiplier, 0.5, 5000);
+    const jumpMul = clamp(this.motion.jumpMultiplier, 0.5, 16);
+    const gravScale = clamp(this.motion.gravityScale, 0.0, 3.0);
 
     const baseSpeed = this.flying
       ? input.sprint
@@ -149,7 +149,7 @@ export class SphericalCharacterController {
     // 5. Flight ascent/descent OR buffered jump with coyote window
     if (this.flying) {
       const climbAxis = clamp(input.ascendAxis ?? (input.jumpPressed ? 1 : 0), -1, 1);
-      vRadial = climbAxis * (input.sprint ? 24.0 : 12.0) * Math.min(speedMul, 25);
+      vRadial = climbAxis * (input.sprint ? 24.0 : 12.0) * Math.min(speedMul, 200);
       if (climbAxis > 0) this.grounded = false;
     } else {
       if (this.jumpBufferTimer > 0 && (this.coyoteTimer > 0 || this.swimming)) {

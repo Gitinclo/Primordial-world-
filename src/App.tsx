@@ -7,6 +7,11 @@ import { SpeciesCodexModal } from './components/SpeciesCodexModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { WorldMapModal } from './components/WorldMapModal';
 import {
+  CYCLE_OF_HANDS_MODES,
+  getCycleOfHandsMeta,
+  type CycleOfHandsMode,
+} from './data/anantakoshaLore';
+import {
   canAccessSpecies,
   getSpeciesByRank,
   isRealmOwner,
@@ -15,9 +20,11 @@ import {
 } from './data/speciesCatalog';
 import { Biome } from './planet/earthTerrain';
 import { BlockId } from './planet/voxelWorld';
+import { getAvatarTheme, type AvatarAuraTheme } from './scene/ownerAvatar3d';
 import {
   PlanetViewport,
   type AltitudePreset,
+  type AvatarCameraView,
   type CameraMode,
   type PlanetTelemetry,
   type PlanetViewportHandle,
@@ -27,23 +34,37 @@ import { soundFx } from './scene/soundEffects';
 type AppState = 'title' | 'playing' | 'paused';
 type ActiveModal = 'none' | 'map' | 'code' | 'species' | 'owner';
 
-const STORAGE_KEY = 'voxel_realms_owner_state_v1';
+const STORAGE_KEY = 'voxel_realms_owner_state_v4';
 
 interface PersistedRealmSettings {
   accountEmail: string;
   speciesRank: number;
+  avatarTheme: AvatarAuraTheme;
+  avatarScale: number;
+  avatarCameraView: AvatarCameraView;
+  cycleMode: CycleOfHandsMode;
+  orbitalDeityVisible: boolean;
+  astralSky: boolean;
   flightEnabled: boolean;
   speedBoost: number;
   gravityScale: number;
   publicAllTiersUnlocked: boolean;
 }
 
+const VALID_CYCLE_MODES = new Set<CycleOfHandsMode>(CYCLE_OF_HANDS_MODES.map((m) => m.id));
+
 function loadPersistedSettings(): PersistedRealmSettings {
   const defaults: PersistedRealmSettings = {
     accountEmail: OWNER_EMAIL,
     speciesRank: 1, // Outer Gods unlocked immediately for creatergame31@gmail.com Owner
-    flightEnabled: false,
-    speedBoost: 1,
+    avatarTheme: 'omniverse', // 100-Arm Anantakosha Infinite Omniverse Deity
+    avatarScale: 1,
+    avatarCameraView: 'third',
+    cycleMode: 'equilibrium',
+    orbitalDeityVisible: true,
+    astralSky: false,
+    flightEnabled: true,
+    speedBoost: 10,
     gravityScale: 1.0,
     publicAllTiersUnlocked: false,
   };
@@ -52,12 +73,28 @@ function loadPersistedSettings(): PersistedRealmSettings {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<PersistedRealmSettings>;
+    const theme: AvatarAuraTheme =
+      parsed.avatarTheme === 'radiant' || parsed.avatarTheme === 'starfield' || parsed.avatarTheme === 'omniverse'
+        ? parsed.avatarTheme
+        : 'omniverse';
+    const view: AvatarCameraView =
+      parsed.avatarCameraView === 'showcase' || parsed.avatarCameraView === 'first'
+        ? parsed.avatarCameraView
+        : 'third';
+    const cycle: CycleOfHandsMode =
+      parsed.cycleMode && VALID_CYCLE_MODES.has(parsed.cycleMode) ? parsed.cycleMode : 'equilibrium';
     return {
       accountEmail: typeof parsed.accountEmail === 'string' && parsed.accountEmail.trim() ? parsed.accountEmail : OWNER_EMAIL,
       speciesRank: typeof parsed.speciesRank === 'number' ? Math.max(1, Math.min(100, Math.floor(parsed.speciesRank))) : 1,
-      flightEnabled: Boolean(parsed.flightEnabled),
-      speedBoost: typeof parsed.speedBoost === 'number' ? parsed.speedBoost : 1,
-      gravityScale: typeof parsed.gravityScale === 'number' ? parsed.gravityScale : 1.0,
+      avatarTheme: theme,
+      avatarScale: typeof parsed.avatarScale === 'number' ? Math.max(0.5, Math.min(80, parsed.avatarScale)) : 1,
+      avatarCameraView: view,
+      cycleMode: cycle,
+      orbitalDeityVisible: typeof parsed.orbitalDeityVisible === 'boolean' ? parsed.orbitalDeityVisible : true,
+      astralSky: Boolean(parsed.astralSky),
+      flightEnabled: typeof parsed.flightEnabled === 'boolean' ? parsed.flightEnabled : true,
+      speedBoost: typeof parsed.speedBoost === 'number' ? parsed.speedBoost : 10,
+      gravityScale: typeof parsed.gravityScale === 'number' ? Math.max(0, Math.min(2, parsed.gravityScale)) : 1.0,
       publicAllTiersUnlocked: Boolean(parsed.publicAllTiersUnlocked),
     };
   } catch {
@@ -109,8 +146,9 @@ export default function App() {
 
   const isOwner = isRealmOwner(settings.accountEmail);
   const activeSpecies = getSpeciesByRank(settings.speciesRank);
+  const activeAvatarThemeObj = getAvatarTheme(settings.avatarTheme);
 
-  // Persist owner/species settings across reloads
+  // Persist owner/species/avatar settings across reloads
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
@@ -119,7 +157,7 @@ export default function App() {
     }
   }, [settings]);
 
-  // Push species physics, reach & ghost accent color into 3D planet viewport
+  // Push species physics, reach, ghost accent & 3D Owner Avatar config into 3D viewport
   useEffect(() => {
     const canFlyNow = settings.flightEnabled && (isOwner || activeSpecies.canFly);
     const ownerMul = isOwner ? settings.speedBoost : 1;
@@ -129,9 +167,32 @@ export default function App() {
       flightEnabled: canFlyNow,
       gravityScale: isOwner ? settings.gravityScale : 1.0,
     });
-    viewportRef.current?.setReachMeters(activeSpecies.reachMeters);
+    viewportRef.current?.setReachMeters(
+      isOwner ? Math.max(activeSpecies.reachMeters, Math.min(80, 6 * settings.avatarScale)) : activeSpecies.reachMeters,
+    );
     viewportRef.current?.setGhostAccentHex(activeSpecies.accentHex);
-  }, [activeSpecies, isOwner, settings.flightEnabled, settings.speedBoost, settings.gravityScale]);
+    viewportRef.current?.setAvatarConfig({
+      visible: true,
+      theme: settings.avatarTheme,
+      scale: isOwner ? settings.avatarScale : 1,
+      cameraView: settings.avatarCameraView,
+      cycleMode: settings.cycleMode,
+      orbitalDeityVisible: isOwner && settings.orbitalDeityVisible,
+      astralSky: isOwner && settings.astralSky,
+    });
+  }, [
+    activeSpecies,
+    isOwner,
+    settings.flightEnabled,
+    settings.speedBoost,
+    settings.gravityScale,
+    settings.avatarTheme,
+    settings.avatarScale,
+    settings.avatarCameraView,
+    settings.cycleMode,
+    settings.orbitalDeityVisible,
+    settings.astralSky,
+  ]);
 
   // Mirror state machine to document.body.dataset.state
   useEffect(() => {
@@ -208,7 +269,7 @@ export default function App() {
         const curSpecies = getSpeciesByRank(prev.speciesRank);
         const keepRank = canAccessSpecies(curSpecies, email, prev.publicAllTiersUnlocked)
           ? prev.speciesRank
-          : 81; // Default to #81 Humans if switching to restricted non-owner
+          : 81;
         return {
           ...prev,
           accountEmail: email,
@@ -216,6 +277,7 @@ export default function App() {
           flightEnabled: nextIsOwner ? prev.flightEnabled : false,
           speedBoost: nextIsOwner ? prev.speedBoost : 1,
           gravityScale: nextIsOwner ? prev.gravityScale : 1.0,
+          avatarScale: nextIsOwner ? prev.avatarScale : 1,
         };
       });
       showFeedback(
@@ -239,6 +301,44 @@ export default function App() {
     });
   }, [isOwner, activeSpecies, showFeedback]);
 
+  const handleCycleAvatarView = useCallback(() => {
+    setSettings((prev) => {
+      const next: AvatarCameraView =
+        prev.avatarCameraView === 'third'
+          ? 'showcase'
+          : prev.avatarCameraView === 'showcase'
+            ? 'first'
+            : 'third';
+      const label =
+        next === 'third'
+          ? '3rd-Person Cosmic Avatar View'
+          : next === 'showcase'
+            ? 'Front Sovereign Avatar Showcase'
+            : '1st-Person Builder View';
+      showFeedback(label);
+      return { ...prev, avatarCameraView: next };
+    });
+  }, [showFeedback]);
+
+  const handleCycleHandsMode = useCallback(() => {
+    setSettings((prev) => {
+      const idx = CYCLE_OF_HANDS_MODES.findIndex((m) => m.id === prev.cycleMode);
+      const nextMeta = CYCLE_OF_HANDS_MODES[(idx + 1) % CYCLE_OF_HANDS_MODES.length];
+      showFeedback(`100 Arms · ${nextMeta.label}`);
+      return { ...prev, cycleMode: nextMeta.id };
+    });
+  }, [showFeedback]);
+
+  const handleInspectAvatarNow = useCallback(() => {
+    document.body.dataset.state = 'playing';
+    setGameState('playing');
+    setSettings((prev) => ({ ...prev, avatarCameraView: 'showcase' }));
+    if (telemetry.mode !== 'walk') {
+      viewportRef.current?.returnToStarterKeep();
+    }
+    showFeedback(`Manifested The Anantakosha · 100-Arm Deity (${OWNER_EMAIL})`);
+  }, [telemetry.mode, showFeedback]);
+
   const handleSetMode = useCallback((mode: CameraMode) => {
     viewportRef.current?.setMode(mode);
   }, []);
@@ -254,7 +354,49 @@ export default function App() {
     viewportRef.current?.buildKeepAhead(label);
   }, [activeSpecies.name, isOwner]);
 
-  // Global keyboard shortcuts (Title Enter/Space, Pause Esc/P, Map M, Code C, Species R, Owner O, Flight F, HUD H, Mute U, Blocks 1-5)
+  const handleWeaveOmniverseCitadel = useCallback(() => {
+    if (!isOwner) {
+      showFeedback(`Omniverse Weaving requires Owner (${OWNER_EMAIL})`);
+      return;
+    }
+    setSettings((prev) => ({ ...prev, cycleMode: 'weaving' }));
+    viewportRef.current?.weaveOmniverseCitadel(`Anantakosha Omniverse Sanctum`);
+  }, [isOwner, showFeedback]);
+
+  const handleReclaimReality = useCallback(() => {
+    if (!isOwner) {
+      showFeedback(`Void Reclamation requires Owner (${OWNER_EMAIL})`);
+      return;
+    }
+    setSettings((prev) => ({ ...prev, cycleMode: 'reclamation' }));
+    viewportRef.current?.reclaimRealityAhead();
+  }, [isOwner, showFeedback]);
+
+  const handleToggleAstralSky = useCallback(() => {
+    if (!isOwner) {
+      showFeedback(`Aethel-Singularity Sky requires Owner (${OWNER_EMAIL})`);
+      return;
+    }
+    setSettings((prev) => {
+      const next = !prev.astralSky;
+      showFeedback(
+        next ? 'Aethel-Singularity Astral Sky manifested (deep cosmos)' : 'Planetary daylight atmosphere restored',
+      );
+      return { ...prev, astralSky: next };
+    });
+    viewportRef.current?.triggerOmniversePulse('ascension');
+    soundFx.playModeShift();
+  }, [isOwner, showFeedback]);
+
+  const handleToggleOrbitalDeity = useCallback(() => {
+    setSettings((prev) => {
+      const next = !prev.orbitalDeityVisible;
+      showFeedback(next ? 'Galactic Orbital Anantakosha manifested' : 'Galactic Orbital Deity veiled');
+      return { ...prev, orbitalDeityVisible: next };
+    });
+  }, [showFeedback]);
+
+  // Global keyboard shortcuts (Title Enter/Space, Pause Esc/P, Map M, Code C, Species R, Owner O, Flight F, View V, HUD H, Mute U, Blocks 1-5)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -310,6 +452,21 @@ export default function App() {
       } else if (e.code === 'KeyF' && activeModal === 'none') {
         e.preventDefault();
         handleToggleFlight();
+      } else if (e.code === 'KeyV' && activeModal === 'none') {
+        e.preventDefault();
+        handleCycleAvatarView();
+      } else if (e.code === 'KeyX' && activeModal === 'none') {
+        e.preventDefault();
+        handleCycleHandsMode();
+      } else if (e.code === 'KeyG' && activeModal === 'none') {
+        e.preventDefault();
+        handleWeaveOmniverseCitadel();
+      } else if (e.code === 'KeyK' && activeModal === 'none') {
+        e.preventDefault();
+        handleReclaimReality();
+      } else if (e.code === 'KeyN' && activeModal === 'none') {
+        e.preventDefault();
+        handleToggleAstralSky();
       } else if (e.code === 'KeyH') {
         e.preventDefault();
         setDockCollapsed((prev) => !prev);
@@ -331,7 +488,19 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameState, activeModal, handleStartOrbit, handleSelectBlock, handleToggleMute, handleToggleFlight]);
+  }, [
+    gameState,
+    activeModal,
+    handleStartOrbit,
+    handleSelectBlock,
+    handleToggleMute,
+    handleToggleFlight,
+    handleCycleAvatarView,
+    handleCycleHandsMode,
+    handleWeaveOmniverseCitadel,
+    handleReclaimReality,
+    handleToggleAstralSky,
+  ]);
 
   return (
     <main className="relative w-full h-full overflow-hidden bg-[#040710]">
@@ -348,6 +517,7 @@ export default function App() {
           isOwner={isOwner}
           onStartOrbit={handleStartOrbit}
           onStartSurface={handleStartSurface}
+          onManifestDeity={handleInspectAvatarNow}
           onOpenSpeciesCodex={() => setActiveModal('species')}
         />
       )}
@@ -357,6 +527,9 @@ export default function App() {
           telemetry={telemetry}
           activeSpecies={activeSpecies}
           isOwner={isOwner}
+          avatarThumbUrl={activeAvatarThemeObj.imageUrl}
+          avatarCameraView={settings.avatarCameraView}
+          cycleMode={settings.cycleMode}
           flightEnabled={settings.flightEnabled && (isOwner || activeSpecies.canFly)}
           selectedBlock={selectedBlock}
           sunAngleDeg={sunAngleDeg}
@@ -371,6 +544,7 @@ export default function App() {
           onPlaceOrDig={(dig) => viewportRef.current?.placeOrDigAhead(dig)}
           onBuildKeep={handleBuildKeep}
           onToggleFlight={handleToggleFlight}
+          onCycleAvatarView={handleCycleAvatarView}
           onSunAngleChange={handleSunAngleChange}
           onToggleClouds={handleToggleClouds}
           onOpenSpeciesCodex={() => setActiveModal('species')}
@@ -399,11 +573,37 @@ export default function App() {
         open={activeModal === 'owner'}
         accountEmail={settings.accountEmail}
         activeSpecies={activeSpecies}
+        avatarTheme={settings.avatarTheme}
+        avatarScale={settings.avatarScale}
+        avatarCameraView={settings.avatarCameraView}
+        cycleMode={settings.cycleMode}
+        orbitalDeityVisible={settings.orbitalDeityVisible}
+        astralSky={settings.astralSky}
         flightEnabled={settings.flightEnabled}
         speedBoost={settings.speedBoost}
         gravityScale={settings.gravityScale}
         publicAllTiersUnlocked={settings.publicAllTiersUnlocked}
         onChangeAccountEmail={handleChangeAccountEmail}
+        onSetAvatarTheme={(theme) => {
+          setSettings((prev) => ({ ...prev, avatarTheme: theme }));
+          showFeedback(`Avatar aura switched to ${getAvatarTheme(theme).label}`);
+        }}
+        onSetAvatarScale={(scale) => {
+          setSettings((prev) => ({ ...prev, avatarScale: scale }));
+          showFeedback(`Anantakosha manifestation scale set to ${scale}×`);
+        }}
+        onSetAvatarCameraView={(view) =>
+          setSettings((prev) => ({ ...prev, avatarCameraView: view }))
+        }
+        onSetCycleMode={(mode) => {
+          setSettings((prev) => ({ ...prev, cycleMode: mode }));
+          showFeedback(`100 Arms · ${getCycleOfHandsMeta(mode).label}`);
+        }}
+        onToggleOrbitalDeity={handleToggleOrbitalDeity}
+        onToggleAstralSky={handleToggleAstralSky}
+        onWeaveOmniverseCitadel={handleWeaveOmniverseCitadel}
+        onReclaimReality={handleReclaimReality}
+        onInspectAvatarNow={handleInspectAvatarNow}
         onToggleFlight={handleToggleFlight}
         onSetSpeedBoost={(mul) => {
           setSettings((prev) => ({ ...prev, speedBoost: mul }));
@@ -416,7 +616,6 @@ export default function App() {
             publicAllTiersUnlocked: !prev.publicAllTiersUnlocked,
           }))
         }
-        onStampSovereignCitadel={handleBuildKeep}
         onTeleportNorthPole={() => {
           viewportRef.current?.teleportToUnitDir({ x: 0, y: 1, z: 0.0001 }, true);
           showFeedback('Teleported to North Pole (90° N)');

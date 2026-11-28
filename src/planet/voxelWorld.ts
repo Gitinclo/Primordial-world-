@@ -398,6 +398,170 @@ export class SparseVoxelWorld {
     return landmark;
   }
 
+  /**
+   * The Weaving (Omniverse Creation): instantaneously weaves a monumental multi-tiered
+   * Celestial Sanctum & Sovereign Fortress with 4 gilded 13m corner spires and a 20m golden beacon spire.
+   */
+  stampOmniverseGrandCitadel(centerWorldPos64: Vec3d, name: string): CastleLandmark {
+    const dir = normalize3(centerWorldPos64);
+    const sample = sampleEarthPlanet(dir, this.cfg, true);
+    const groundAlt = Math.max(2, sample.elevationMeters);
+    const basePos = scale3(dir, this.cfg.radiusMeters + groundAlt);
+    const baseVc = this.worldPosToVoxel(basePos);
+
+    let placed = 0;
+    const put = (dx: number, dy: number, dz: number, b: BlockId) => {
+      this.setVoxel({ faceId: baseVc.faceId, vx: baseVc.vx + dx, vy: baseVc.vy + dy, vz: baseVc.vz + dz }, b);
+      if (b !== BlockId.Air) placed++;
+    };
+
+    // Grand tiered plinth (-3..0) with gilded ceremonial courtyard
+    for (let z = -3; z <= 0; z++) {
+      for (let x = -7; x <= 7; x++) {
+        for (let y = -7; y <= 7; y++) {
+          const isGoldInlay = z === 0 && (Math.abs(x) === Math.abs(y) || Math.abs(x) === 5 || Math.abs(y) === 5);
+          const isWoodFloor = z === 0 && Math.abs(x) < 5 && Math.abs(y) < 5 && !isGoldInlay;
+          put(x, y, z, isGoldInlay ? BlockId.BannerGold : isWoodFloor ? BlockId.CastleWood : BlockId.CastleStone);
+        }
+      }
+    }
+
+    // Outer sovereign walls (height 1..7) with wide 4-way ceremonial gates
+    for (let z = 1; z <= 7; z++) {
+      for (let x = -6; x <= 6; x++) {
+        for (let y = -6; y <= 6; y++) {
+          const onWall = Math.abs(x) === 6 || Math.abs(y) === 6;
+          const isGate = z <= 4 && ((Math.abs(x) <= 1 && Math.abs(y) === 6) || (Math.abs(y) <= 1 && Math.abs(x) === 6));
+          if (onWall && !isGate) {
+            put(x, y, z, z === 6 ? BlockId.BannerGold : BlockId.CastleStone);
+          }
+        }
+      }
+    }
+
+    // Crenellations & gilded rim beacons on outer wall
+    for (let x = -6; x <= 6; x++) {
+      for (let y = -6; y <= 6; y++) {
+        const onRim = Math.abs(x) === 6 || Math.abs(y) === 6;
+        if (onRim && (x + y) % 2 === 0) {
+          put(x, y, 8, BlockId.CastleStone);
+        }
+      }
+    }
+
+    // Four towering 13-meter Celestial Corner Spires
+    const corners: readonly [number, number][] = [
+      [-6, -6],
+      [6, -6],
+      [-6, 6],
+      [6, 6],
+    ];
+    for (const [cx, cy] of corners) {
+      for (let z = 1; z <= 12; z++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const isRim = Math.abs(ox) === 1 || Math.abs(oy) === 1;
+            if (isRim || z === 11) {
+              put(cx + ox, cy + oy, z, z === 10 ? BlockId.BannerGold : BlockId.CastleStone);
+            }
+          }
+        }
+      }
+      put(cx, cy, 12, BlockId.BannerGold);
+      put(cx, cy, 13, BlockId.BrazierFire);
+    }
+
+    // Central 20-meter Anantakosha Omniverse Sanctum Spire
+    for (let z = 1; z <= 16; z++) {
+      const half = z <= 8 ? 2 : 1;
+      for (let ox = -half; ox <= half; ox++) {
+        for (let oy = -half; oy <= half; oy++) {
+          const onShell = Math.abs(ox) === half || Math.abs(oy) === half;
+          const isDoor = z <= 3 && ox === 0 && Math.abs(oy) === half;
+          if (!isDoor && (onShell || z === 8 || z === 16)) {
+            const isGoldBand = z === 8 || z === 14 || z === 16;
+            put(ox, oy, z, isGoldBand ? BlockId.BannerGold : BlockId.CastleStone);
+          }
+        }
+      }
+    }
+    put(0, 0, 17, BlockId.BannerGold);
+    put(0, 0, 18, BlockId.BannerGold);
+    put(0, 0, 19, BlockId.BannerGold);
+    put(0, 0, 20, BlockId.BrazierFire);
+
+    const ll = unitSphereToLatLon(dir);
+    const landmark: CastleLandmark = {
+      id: `omniverse-citadel-${this.castles.length + 1}`,
+      name,
+      faceId: baseVc.faceId,
+      latDeg: ll.latDeg,
+      lonDeg: ll.lonDeg,
+      unitDir: dir,
+      elevationMeters: groundAlt,
+      blockCount: placed,
+    };
+    this.castles.push(landmark);
+    return landmark;
+  }
+
+  /**
+   * The Reclamation (Omniverse Transformation): dissolves placed structures and voxel edits
+   * within radiusMeters back into cosmic stardust, returning counts of reclaimed voxels & landmarks.
+   */
+  reclaimArea(centerWorldPos64: Vec3d, radiusMeters = 32): { reclaimedVoxels: number; reclaimedCastles: number } {
+    const centerVc = this.worldPosToVoxel(centerWorldPos64);
+    const radVox = Math.max(1, Math.ceil(radiusMeters / this.cfg.voxelSizeMeters));
+    const radSq = radVox * radVox;
+    let reclaimedVoxels = 0;
+
+    for (const [keyId, entry] of this.deltas.entries()) {
+      if (entry.key.faceId !== centerVc.faceId) continue;
+      const baseVx = entry.key.cx * VOXEL_CHUNK_DIM;
+      const baseVy = entry.key.cy * VOXEL_CHUNK_DIM;
+      const baseVz = entry.key.cz * VOXEL_CHUNK_DIM;
+
+      // Quick AABB rejection for chunk
+      const nearX = clamp(centerVc.vx, baseVx, baseVx + VOXEL_CHUNK_DIM - 1);
+      const nearY = clamp(centerVc.vy, baseVy, baseVy + VOXEL_CHUNK_DIM - 1);
+      const nearZ = clamp(centerVc.vz, baseVz, baseVz + VOXEL_CHUNK_DIM - 1);
+      const cdx = nearX - centerVc.vx;
+      const cdy = nearY - centerVc.vy;
+      const cdz = nearZ - centerVc.vz;
+      if (cdx * cdx + cdy * cdy + cdz * cdz > radSq) continue;
+
+      let touched = false;
+      for (const localIdx of Array.from(entry.edits.keys())) {
+        const lx = localIdx % VOXEL_CHUNK_DIM;
+        const ly = Math.floor(localIdx / VOXEL_CHUNK_DIM) % VOXEL_CHUNK_DIM;
+        const lz = Math.floor(localIdx / (VOXEL_CHUNK_DIM * VOXEL_CHUNK_DIM));
+        const dx = baseVx + lx - centerVc.vx;
+        const dy = baseVy + ly - centerVc.vy;
+        const dz = baseVz + lz - centerVc.vz;
+        if (dx * dx + dy * dy + dz * dz <= radSq) {
+          entry.edits.delete(localIdx);
+          reclaimedVoxels++;
+          touched = true;
+        }
+      }
+      if (touched) {
+        this.dirtyChunks.add(keyId);
+        if (entry.edits.size === 0) {
+          this.deltas.delete(keyId);
+        }
+      }
+    }
+
+    const centerDir = normalize3(centerWorldPos64);
+    const angularRad = (radiusMeters * 1.15) / this.cfg.radiusMeters;
+    const minCos = Math.cos(angularRad);
+    const beforeCastles = this.castles.length;
+    this.castles = this.castles.filter((c) => dot3(c.unitDir, centerDir) < minCos);
+    const reclaimedCastles = beforeCastles - this.castles.length;
+
+    return { reclaimedVoxels, reclaimedCastles };
+  }
+
   getCastles(): readonly CastleLandmark[] {
     return this.castles;
   }
