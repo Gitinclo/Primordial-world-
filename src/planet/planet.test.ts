@@ -290,4 +290,51 @@ test('Anantakosha Weaving creates a monumental Omniverse Sanctum and Reclamation
   assert.equal(world.getStats().editedVoxels, 0);
 });
 
+test('Documentation Archive catalogs all 212 Markdown files, exports JSON/CSV, and materializes every file on disk', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const {
+    DOC_LAST_UPDATED,
+    DOCS_MANIFEST,
+    exportDocsManifestCsv,
+    exportDocsManifestJson,
+    exportDocsSortedByFolder,
+    filterDocsManifest,
+    renderDocMarkdown,
+  } = await import('../data/docsArchive');
+
+  assert.equal(DOCS_MANIFEST.length, 212, 'Must catalog all 212 requested Markdown files');
+  assert.equal(new Set(DOCS_MANIFEST.map((d) => d.path)).size, 212, 'All 212 paths must be unique');
+  assert.equal(DOCS_MANIFEST.filter((d) => d.group === 'core').length, 143);
+  assert.equal(DOCS_MANIFEST.filter((d) => d.group === 'operational').length, 50);
+  assert.equal(DOCS_MANIFEST.filter((d) => d.group === 'github').length, 16);
+  assert.equal(DOCS_MANIFEST.filter((d) => d.group === 'docs').length, 3);
+
+  assert.ok(filterDocsManifest('Four-Path').some((d) => d.path === 'Four-Path Cultivation.md'));
+  assert.ok(filterDocsManifest('accessibility_qa').some((d) => d.path === 'accessibility_qa.md'));
+  assert.ok(filterDocsManifest('0001-record').some((d) => d.path === 'docs/adr/0001-record-architecture-decisions.md'));
+
+  const parsedJson = JSON.parse(exportDocsManifestJson()) as { totalDocuments: number; lastUpdated: string };
+  assert.equal(parsedJson.totalDocuments, 212);
+  assert.equal(parsedJson.lastUpdated, DOC_LAST_UPDATED);
+
+  const csvLines = exportDocsManifestCsv().split('\n');
+  assert.equal(csvLines.length, 213, 'CSV must have 1 header + 212 rows');
+
+  const byFolder = exportDocsSortedByFolder();
+  assert.ok(byFolder['/'].length === 193);
+  assert.ok(byFolder['.github/ISSUE_TEMPLATE'].length === 10);
+  assert.ok(byFolder['.github/PULL_REQUEST_TEMPLATE'].length === 4);
+  assert.ok(byFolder['docs/adr'].length === 2);
+
+  // Verify every single one of the 212 Markdown files exists on disk and has substantive content
+  for (const entry of DOCS_MANIFEST) {
+    const md = renderDocMarkdown(entry);
+    assert.ok(md.length >= 250, `Markdown content for ${entry.path} must be substantive`);
+    const absPath = path.resolve(process.cwd(), entry.path);
+    assert.equal(fs.existsSync(absPath), true, `Expected ${entry.path} to exist on disk`);
+  }
+});
+
+
 

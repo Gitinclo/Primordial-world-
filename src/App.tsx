@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DocsArchiveModal } from './components/DocsArchiveModal';
 import { EngineCodeModal } from './components/EngineCodeModal';
 import { OwnerPanelModal } from './components/OwnerPanelModal';
 import { PauseModal } from './components/PauseModal';
@@ -32,7 +33,7 @@ import {
 import { soundFx } from './scene/soundEffects';
 
 type AppState = 'title' | 'playing' | 'paused';
-type ActiveModal = 'none' | 'map' | 'code' | 'species' | 'owner';
+type ActiveModal = 'none' | 'map' | 'code' | 'species' | 'owner' | 'docs';
 
 const STORAGE_KEY = 'voxel_realms_owner_state_v4';
 
@@ -424,6 +425,9 @@ export default function App() {
         } else if (e.code === 'KeyO') {
           e.preventDefault();
           setActiveModal('owner');
+        } else if (e.code === 'KeyD') {
+          e.preventDefault();
+          setActiveModal('docs');
         }
         return;
       }
@@ -443,6 +447,9 @@ export default function App() {
       } else if (e.code === 'KeyC') {
         e.preventDefault();
         setActiveModal((prev) => (prev === 'code' ? 'none' : 'code'));
+      } else if (e.code === 'KeyD' && e.shiftKey) {
+        e.preventDefault();
+        setActiveModal((prev) => (prev === 'docs' ? 'none' : 'docs'));
       } else if (e.code === 'KeyR') {
         e.preventDefault();
         setActiveModal((prev) => (prev === 'species' ? 'none' : 'species'));
@@ -550,6 +557,7 @@ export default function App() {
           onOpenSpeciesCodex={() => setActiveModal('species')}
           onOpenOwnerConsole={() => setActiveModal('owner')}
           onOpenWorldMap={() => setActiveModal('map')}
+          onOpenDocsArchive={() => setActiveModal('docs')}
           onOpenEngineCode={() => setActiveModal('code')}
           onToggleMute={handleToggleMute}
           onPause={() => {
@@ -643,6 +651,11 @@ export default function App() {
       <EngineCodeModal
         open={activeModal === 'code'}
         telemetry={telemetry}
+        onClose={() => setActiveModal('none')}
+      />
+
+      <DocsArchiveModal
+        open={activeModal === 'docs'}
         onClose={() => setActiveModal('none')}
       />
 

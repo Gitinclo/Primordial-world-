@@ -1,4 +1,5 @@
 import {
+  BookText,
   ChevronDown,
   ChevronUp,
   Cloud,
@@ -51,6 +52,7 @@ interface PlanetHudProps {
   onOpenSpeciesCodex: () => void;
   onOpenOwnerConsole: () => void;
   onOpenWorldMap: () => void;
+  onOpenDocsArchive: () => void;
   onOpenEngineCode: () => void;
   onToggleMute: () => void;
   onPause: () => void;
@@ -91,6 +93,7 @@ export function PlanetHud({
   onOpenSpeciesCodex,
   onOpenOwnerConsole,
   onOpenWorldMap,
+  onOpenDocsArchive,
   onOpenEngineCode,
   onToggleMute,
   onPause,
@@ -201,6 +204,21 @@ export function PlanetHud({
         <button
           type="button"
           tabIndex={-1}
+          aria-label="Open Documentation Archive 212 Markdown Files (Shift+D)"
+          title="Realm Docs Archive (212) [Shift+D]"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onOpenDocsArchive();
+          }}
+          className="h-10 px-3 rounded-lg hud-surface hover:bg-slate-800/95 text-slate-100 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <BookText className="w-4 h-4 text-emerald-400" />
+          <span className="hidden lg:inline">Docs (212)</span>
+        </button>
+
+        <button
+          type="button"
+          tabIndex={-1}
           aria-label="Open Engine Code and VRVD Persistence (C)"
           title="C++ & Drizzle VRVD [C]"
           onClick={(e) => {
@@ -210,7 +228,7 @@ export function PlanetHud({
           className="h-10 px-3 rounded-lg hud-surface hover:bg-slate-800/95 text-slate-100 flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Code2 className="w-4 h-4 text-sky-400" />
-          <span className="hidden lg:inline">C++ / VRVD</span>
+          <span className="hidden xl:inline">C++ / VRVD</span>
         </button>
 
         <button
